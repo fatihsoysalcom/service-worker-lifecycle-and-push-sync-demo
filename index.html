@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Service Worker Lifecycle & Push Demo</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 600px; margin: 40px auto; padding: 0 20px; line-height: 1.5; }
+        .card { background: #f4f4f5; border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+        button { background: #2563eb; color: white; border: none; padding: 10px 16px; border-radius: 4px; cursor: pointer; }
+        button:hover { background: #1d4ed8; }
+        pre { background: #18181b; color: #f4f4f5; padding: 12px; border-radius: 6px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <h1>Service Worker Lifecycle Demo</h1>
+    <p>This example demonstrates correct Service Worker registration and lifecycle event handling, avoiding bad workarounds (like persistent polling loops that violate browser power rules).</p>
+
+    <div class="card">
+        <h3>Status: <span id="status">Checking...</span></h3>
+        <button id="registerBtn">Register Service Worker</button>
+        <button id="syncBtn" style="margin-left: 10px;">Request Background Sync</button>
+    </div>
+
+    <div class="card">
+        <h3>Console Log</h3>
+        <pre id="logs">Initializing...
+</pre>
+    </div>
+
+    <script>
+        const logsEl = document.getElementById('logs');
+        function log(msg) {
+            console.msg;
+            logsEl.textContent += msg + '\n';
+            logsEl.scrollTop = logsEl.scrollHeight;
+        }
+
+        if ('serviceWorker' in navigator) {
+            document.getElementById('status').textContent = 'Supported';
+        } else {
+            document.getElementById('status').textContent = 'Not Supported';
+            document.getElementById('registerBtn').disabled = true;
+        }
+
+        // Inline Service Worker code via Blob URL for single-file demonstration
+        const swCode = `
+            self.addEventListener('install', (event) => {
+                console.log('Service Worker: Installed');
+                // Skip waiting to activate immediately for demo purposes
+                self.skipWaiting();
+            });
+
+            self.addEventListener('activate', (event) => {
+                console.log('Service Worker: Activated');
+                event.waitUntil(self.clients.claim());
+            });
+
+            // Correct lifecycle management: Responding to fetch events instead of polling
+            self.addEventListener('fetch', (event) => {
+                event.respondWith(
+                    caches.match(event.request).then((response) => {
+                        return response || fetch(event.request);
+                    })
+                );
+            });
+
+            // Google-approved background sync mechanism instead of keeping SW alive infinitely
+            self.addEventListener('sync', (event) => {
+                if (event.tag === 'my-sync-tag') {
+                    console.log('Service Worker: Background sync triggered');
+                    event.waitUntil(doBackgroundWork());
+                }
+            });
+
+            async function doBackgroundWork() {
+                // Perform safe background tasks like flushing queued offline analytics/mutations
+                console.log('Executing reliable background task...');
+            }
+        `;
+
+        const blob = new Blob([swCode], { type: 'text/javascript' });
+        const swUrl = URL.createObjectURL(blob);
+
+        document.getElementById('registerBtn').addEventListener('click', async () => {
+            try {
+                const registration = await navigator.serviceWorker.register(swUrl);
+                log('Service Worker registered successfully: ' + registration.scope);
+            } catch (error) {
+                log('Registration failed: ' + error);
+            }
+        });
+
+        document.getElementById('syncBtn').addEventListener('click', async () => {
+            try {
+                const reg = await navigator.serviceWorker.ready;
+                if ('sync' in reg) {
+                    await reg.sync.register('my-sync-tag');
+                    log('Background Sync registered successfully.');
+                } else {
+                    log('Background Sync API not supported by this browser.');
+                }
+            } catch (err) {
+                log('Sync registration error: ' + err);
+            }
+        });
+    </script>
+</body>
+</html>
